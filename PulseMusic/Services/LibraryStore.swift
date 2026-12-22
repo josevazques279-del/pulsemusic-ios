@@ -15,11 +15,11 @@ final class LibraryStore: ObservableObject {
         "mp3", "m4a", "wav", "flac", "aac", "aiff", "aif", "caf", "alac", "mp4"
     ]
 
-    static var documentsDirectory: URL {
+    nonisolated static var documentsDirectory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    static var musicDirectory: URL {
+    nonisolated static var musicDirectory: URL {
         let dir = documentsDirectory.appendingPathComponent("Music", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -27,7 +27,7 @@ final class LibraryStore: ObservableObject {
         return dir
     }
 
-    static var artworkDirectory: URL {
+    nonisolated static var artworkDirectory: URL {
         let dir = documentsDirectory.appendingPathComponent("Artwork", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
