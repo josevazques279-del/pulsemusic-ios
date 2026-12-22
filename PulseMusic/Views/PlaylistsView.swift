@@ -12,8 +12,7 @@ struct PlaylistsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 Section("Inteligentes") {
                     NavigationLink {
                         PlaylistDetailView(
@@ -107,7 +106,6 @@ struct PlaylistsView: View {
                     library.createPlaylist(name: newPlaylistName)
                 }
             }
-        }
     }
 }
 

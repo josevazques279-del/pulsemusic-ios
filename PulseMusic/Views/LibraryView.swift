@@ -6,142 +6,167 @@ struct LibraryView: View {
     @EnvironmentObject var player: AudioPlayerManager
 
     @State private var searchText: String = ""
-    @State private var showFavoritesOnly: Bool = false
     @State private var isImporterPresented: Bool = false
     @State private var trackForPlaylist: Track? = nil
 
     private var filteredTracks: [Track] {
         library.tracks.filter { track in
-            let matchesFav = !showFavoritesOnly || track.isFavorite
-            let matchesSearch = searchText.isEmpty
+            searchText.isEmpty
                 || track.title.localizedCaseInsensitiveContains(searchText)
                 || track.artist.localizedCaseInsensitiveContains(searchText)
                 || track.album.localizedCaseInsensitiveContains(searchText)
-            return matchesFav && matchesSearch
         }
+    }
+
+    private var favoriteTracks: [Track] {
+        library.tracks.filter { $0.isFavorite }
     }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if library.tracks.isEmpty {
-                    emptyStateView
-                } else {
-                    List {
-                        Section {
-                            HStack(spacing: 12) {
-                                Button {
-                                    player.playAll(filteredTracks, shuffled: false)
-                                } label: {
-                                    Label("Reproducir", systemImage: "play.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 12)
-                                        .background(Color(hex: "FA2D48"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                        .foregroundStyle(.white)
-                                }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    player.playAll(filteredTracks, shuffled: true)
-                                } label: {
-                                    Label("Aleatorio", systemImage: "shuffle")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 12)
-                                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                        .foregroundStyle(.white)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                        }
-
-                        Section {
-                            ForEach(filteredTracks) { track in
-                                trackRow(track)
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        Button(role: .destructive) {
-                                            library.deleteTrack(track)
-                                        } label: {
-                                            Label("Eliminar", systemImage: "trash")
-                                        }
-
-                                        Button {
-                                            library.toggleFavorite(track)
-                                        } label: {
-                                            Label(
-                                                track.isFavorite ? "Quitar" : "Favorita",
-                                                systemImage: track.isFavorite ? "heart.slash" : "heart.fill"
-                                            )
-                                        }
-                                        .tint(.pink)
-                                    }
-                                    .contextMenu {
-                                        Button {
-                                            player.play(track: track, in: filteredTracks)
-                                        } label: {
-                                            Label("Reproducir ahora", systemImage: "play.fill")
-                                        }
-
-                                        Button {
-                                            library.toggleFavorite(track)
-                                        } label: {
-                                            Label(
-                                                track.isFavorite ? "Quitar de favoritas" : "Marcar como favorita",
-                                                systemImage: track.isFavorite ? "heart.slash" : "heart"
-                                            )
-                                        }
-
-                                        if !library.playlists.isEmpty {
-                                            Button {
-                                                trackForPlaylist = track
-                                            } label: {
-                                                Label("Añadir a playlist...", systemImage: "text.badge.plus")
-                                            }
-                                        }
-
-                                        Button(role: .destructive) {
-                                            library.deleteTrack(track)
-                                        } label: {
-                                            Label("Eliminar archivo", systemImage: "trash")
-                                        }
-                                    }
-                            }
-                        } header: {
-                            HStack {
-                                Text(showFavoritesOnly ? "Favoritas (\(filteredTracks.count))" : "Canciones (\(filteredTracks.count))")
-                                Spacer()
-                            }
-                        }
-
-                        // Spacer for mini player
-                        Color.clear
-                            .frame(height: 76)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .navigationTitle("Biblioteca")
-            .searchable(text: $searchText, prompt: "Buscar canción, artista o álbum")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        withAnimation { showFavoritesOnly.toggle() }
+            List {
+                // Apple Music style red category menu
+                Section {
+                    NavigationLink {
+                        PlaylistsView()
                     } label: {
-                        Image(systemName: showFavoritesOnly ? "heart.fill" : "heart")
-                            .foregroundStyle(showFavoritesOnly ? Color(hex: "FA2D48") : .primary)
+                        Label("Playlists", systemImage: "music.note.list")
+                            .font(.title3)
+                    }
+
+                    NavigationLink {
+                        PlaylistDetailView(title: "Favoritas", playlist: nil, tracksOverride: favoriteTracks)
+                    } label: {
+                        Label("Favoritas", systemImage: "star.fill")
+                            .font(.title3)
+                    }
+
+                    NavigationLink {
+                        AllVerifiedArtistsView()
+                    } label: {
+                        Label("Artistas Verificados", systemImage: "music.mic")
+                            .font(.title3)
+                    }
+
+                    NavigationLink {
+                        RadioView()
+                    } label: {
+                        Label("Radio en Vivo", systemImage: "dot.radiowaves.left.and.right")
+                            .font(.title3)
+                    }
+
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Label("Ajustes y Temporizador", systemImage: "slider.horizontal.3")
+                            .font(.title3)
                     }
                 }
+                .foregroundStyle(Color.appleMusicRed)
 
+                // Saved & Local tracks
+                Section {
+                    if filteredTracks.isEmpty {
+                        VStack(spacing: 12) {
+                            Text("Agrega canciones verificadas o importa tus archivos MP3/M4A/WAV/FLAC para escucharlos completos sin conexión.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+
+                            Button {
+                                isImporterPresented = true
+                            } label: {
+                                Label("Importar música desde Archivos", systemImage: "folder.badge.plus")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 10)
+                                    .background(Color.appleMusicRed, in: Capsule())
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                        .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(filteredTracks) { track in
+                            Button {
+                                player.play(track: track, in: filteredTracks)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    TrackArtworkView(track: track, size: 48, cornerRadius: 8)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(track.title)
+                                            .font(.body)
+                                            .foregroundStyle(player.currentTrack?.id == track.id ? Color.appleMusicRed : .primary)
+                                            .lineLimit(1)
+                                        HStack(spacing: 4) {
+                                            if track.isVerifiedArtist {
+                                                VerifiedBadge(size: 10)
+                                            }
+                                            Text(track.artist)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                    if track.fileName != nil {
+                                        Image(systemName: "arrow.down.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    library.deleteTrack(track)
+                                } label: {
+                                    Label("Eliminar", systemImage: "trash")
+                                }
+                                Button {
+                                    library.toggleFavorite(track)
+                                } label: {
+                                    Label("Favorita", systemImage: "star.fill")
+                                }
+                                .tint(Color.appleMusicRed)
+                            }
+                            .contextMenu {
+                                if !library.playlists.isEmpty {
+                                    Button {
+                                        trackForPlaylist = track
+                                    } label: {
+                                        Label("Añadir a playlist...", systemImage: "text.badge.plus")
+                                    }
+                                }
+                                Button(role: .destructive) {
+                                    library.deleteTrack(track)
+                                } label: {
+                                    Label("Eliminar", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Agregado recientemente (\(filteredTracks.count))")
+                }
+
+                Color.clear
+                    .frame(height: 80)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listStyle(.plain)
+            .navigationTitle("Biblioteca")
+            .searchable(text: $searchText, prompt: "Buscar en tu biblioteca")
+            .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isImporterPresented = true
                     } label: {
-                        Label("Importar", systemImage: "plus.circle.fill")
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(Color.appleMusicRed)
                     }
                 }
             }
@@ -150,11 +175,8 @@ struct LibraryView: View {
                 allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .aiff],
                 allowsMultipleSelection: true
             ) { result in
-                switch result {
-                case .success(let urls):
+                if case .success(let urls) = result {
                     library.importFiles(from: urls)
-                case .failure(let error):
-                    library.lastErrorMessage = error.localizedDescription
                 }
             }
             .sheet(item: $trackForPlaylist) { track in
@@ -165,85 +187,6 @@ struct LibraryView: View {
                 await library.scanDocumentsMusicFolder()
             }
         }
-    }
-
-    private func trackRow(_ track: Track) -> some View {
-        let isCurrent = player.currentTrack?.id == track.id
-        return Button {
-            player.play(track: track, in: filteredTracks)
-        } label: {
-            HStack(spacing: 12) {
-                TrackArtworkView(track: track, size: 50, cornerRadius: 9)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title)
-                        .font(.body.weight(isCurrent ? .semibold : .regular))
-                        .foregroundStyle(isCurrent ? Color(hex: "FA2D48") : .primary)
-                        .lineLimit(1)
-
-                    HStack(spacing: 6) {
-                        if track.isFavorite {
-                            Image(systemName: "heart.fill")
-                                .font(.caption2)
-                                .foregroundStyle(Color(hex: "FA2D48"))
-                        }
-                        Text(track.artist)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer()
-
-                if isCurrent && player.isPlaying {
-                    Image(systemName: "waveform")
-                        .font(.subheadline)
-                        .foregroundStyle(Color(hex: "FA2D48"))
-                } else if track.duration > 0 {
-                    Text(formatTime(track.duration))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var emptyStateView: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                Circle()
-                    .fill(Color(hex: "FA2D48").opacity(0.15))
-                    .frame(width: 100, height: 100)
-                Image(systemName: "music.note.house.fill")
-                    .font(.system(size: 42))
-                    .foregroundStyle(Color(hex: "FA2D48"))
-            }
-
-            VStack(spacing: 8) {
-                Text("Tu biblioteca está vacía")
-                    .font(.title3.bold())
-                Text("Importa archivos MP3, M4A, WAV o FLAC desde la app Archivos de tu iPhone, o copia música directamente a la carpeta PulseMusic.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-
-            Button {
-                isImporterPresented = true
-            } label: {
-                Label("Importar música desde Archivos", systemImage: "folder.badge.plus")
-                    .font(.headline)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-                    .background(Color(hex: "FA2D48"), in: Capsule())
-                    .foregroundStyle(.white)
-            }
-        }
-        .padding(.bottom, 80)
     }
 }
 
@@ -262,7 +205,7 @@ struct AddToPlaylistSheet: View {
                     } label: {
                         HStack {
                             Image(systemName: "music.note.list")
-                                .foregroundStyle(Color(hex: "FA2D48"))
+                                .foregroundStyle(Color.appleMusicRed)
                             Text(playlist.name)
                                 .foregroundStyle(.primary)
                             Spacer()

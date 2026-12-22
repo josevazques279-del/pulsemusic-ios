@@ -23,20 +23,85 @@ enum RepeatMode: String, Codable, CaseIterable {
     }
 }
 
+enum RegionalGenre: String, Codable, CaseIterable, Identifiable {
+    case corridosTumbados = "Corridos Tumbados"
+    case banda = "Banda"
+    case norteno = "Norteño"
+    case sierreno = "Sierreño"
+    case mariachi = "Mariachi"
+
+    var id: String { rawValue }
+
+    var subtitle: String {
+        switch self {
+        case .corridosTumbados: return "El sonido urbano del regional"
+        case .banda: return "Sinaloense y romántica"
+        case .norteno: return "Acordeón, bajo sexto y clásicos"
+        case .sierreno: return "Guitarras, requinto y sentimiento"
+        case .mariachi: return "Tradición e íconos de México"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .corridosTumbados: return "flame.fill"
+        case .banda: return "music.quarternote.3"
+        case .norteno: return "guitars.fill"
+        case .sierreno: return "music.mic"
+        case .mariachi: return "star.fill"
+        }
+    }
+
+    var gradientColors: [Color] {
+        switch self {
+        case .corridosTumbados: return [Color(hex: "FA243C"), Color(hex: "7C192A")]
+        case .banda: return [Color(hex: "F59E0B"), Color(hex: "B45309")]
+        case .norteno: return [Color(hex: "10B981"), Color(hex: "047857")]
+        case .sierreno: return [Color(hex: "8B5CF6"), Color(hex: "4C1D95")]
+        case .mariachi: return [Color(hex: "E11D48"), Color(hex: "1D4ED8")]
+        }
+    }
+}
+
+struct VerifiedArtist: Identifiable, Codable, Equatable, Hashable {
+    let id: String
+    let name: String
+    let genre: RegionalGenre
+    let searchQuery: String
+    let accentHex: String
+    let isVerified: Bool
+
+    init(name: String, genre: RegionalGenre, searchQuery: String? = nil, accentHex: String = "FA243C") {
+        self.id = name.lowercased().replacingOccurrences(of: " ", with: "-")
+        self.name = name
+        self.genre = genre
+        self.searchQuery = searchQuery ?? name
+        self.accentHex = accentHex
+        self.isVerified = true
+    }
+}
+
 struct Track: Identifiable, Codable, Equatable, Hashable {
     let id: UUID
     var title: String
     var artist: String
     var album: String
     var duration: TimeInterval
-    var fileName: String?          // Stored inside Documents/Music/
-    var streamURLString: String?   // For online radio / streams
-    var artworkFileName: String?   // Stored inside Documents/Artwork/
+    var fileName: String?            // Local file inside Documents/Music/
+    var streamURLString: String?     // Online preview or radio stream
+    var artworkFileName: String?     // Local artwork inside Documents/Artwork/
+    var artworkURLString: String?    // Remote high-res Apple Music artwork
     var isFavorite: Bool
+    var isVerifiedArtist: Bool
+    var isLiveRadio: Bool
     var dateAdded: Date
 
     var isStream: Bool {
-        streamURLString != nil && fileName == nil
+        isLiveRadio
+    }
+
+    var isRemotePreview: Bool {
+        streamURLString != nil && fileName == nil && !isLiveRadio
     }
 
     var localFileURL: URL? {
@@ -54,21 +119,29 @@ struct Track: Identifiable, Codable, Equatable, Hashable {
         return nil
     }
 
-    var artworkURL: URL? {
+    var localArtworkURL: URL? {
         guard let artworkFileName = artworkFileName else { return nil }
         return LibraryStore.artworkDirectory.appendingPathComponent(artworkFileName)
+    }
+
+    var remoteArtworkURL: URL? {
+        guard let artworkURLString = artworkURLString else { return nil }
+        return URL(string: artworkURLString)
     }
 
     init(
         id: UUID = UUID(),
         title: String,
         artist: String = "Artista desconocido",
-        album: String = "Sin álbum",
+        album: String = "Sencillo",
         duration: TimeInterval = 0,
         fileName: String? = nil,
         streamURLString: String? = nil,
         artworkFileName: String? = nil,
+        artworkURLString: String? = nil,
         isFavorite: Bool = false,
+        isVerifiedArtist: Bool = false,
+        isLiveRadio: Bool = false,
         dateAdded: Date = Date()
     ) {
         self.id = id
@@ -79,7 +152,10 @@ struct Track: Identifiable, Codable, Equatable, Hashable {
         self.fileName = fileName
         self.streamURLString = streamURLString
         self.artworkFileName = artworkFileName
+        self.artworkURLString = artworkURLString
         self.isFavorite = isFavorite
+        self.isVerifiedArtist = isVerifiedArtist
+        self.isLiveRadio = isLiveRadio
         self.dateAdded = dateAdded
     }
 }
@@ -105,7 +181,7 @@ struct RadioStation: Identifiable, Codable, Equatable {
     var streamURL: String
     var colorHex: String
 
-    init(id: UUID = UUID(), name: String, genre: String, streamURL: String, colorHex: String = "FA2D48") {
+    init(id: UUID = UUID(), name: String, genre: String, streamURL: String, colorHex: String = "FA243C") {
         self.id = id
         self.name = name
         self.genre = genre
@@ -123,51 +199,44 @@ struct RadioStation: Identifiable, Codable, Equatable {
             fileName: nil,
             streamURLString: streamURL,
             artworkFileName: nil,
-            isFavorite: false
+            artworkURLString: nil,
+            isFavorite: false,
+            isVerifiedArtist: true,
+            isLiveRadio: true
         )
     }
 
     static let defaults: [RadioStation] = [
         RadioStation(
-            name: "Groove Salad",
-            genre: "Ambient / Chillout",
-            streamURL: "https://ice2.somafm.com/groovesalad-128-mp3",
-            colorHex: "2DD4BF"
+            name: "La Raza Regional",
+            genre: "Regional Mexicano 24/7",
+            streamURL: "https://playerservices.streamtheworld.com/api/livestream-redirect/KLAXFM.mp3",
+            colorHex: "FA243C"
         ),
         RadioStation(
-            name: "DEF CON Radio",
-            genre: "Electronic / Synth",
-            streamURL: "https://ice2.somafm.com/defcon-128-mp3",
-            colorHex: "8B5CF6"
+            name: "Qué Buena Banda",
+            genre: "Banda & Norteño",
+            streamURL: "https://playerservices.streamtheworld.com/api/livestream-redirect/KBUEFM.mp3",
+            colorHex: "F59E0B"
+        ),
+        RadioStation(
+            name: "Groove Salad",
+            genre: "Chill / Ambient",
+            streamURL: "https://ice2.somafm.com/groovesalad-128-mp3",
+            colorHex: "10B981"
         ),
         RadioStation(
             name: "Vaporwaves",
             genre: "Synthwave / Retro",
             streamURL: "https://ice2.somafm.com/vaporwaves-128-mp3",
-            colorHex: "EC4899"
-        ),
-        RadioStation(
-            name: "Indie Pop Rocks!",
-            genre: "Indie / Alternative",
-            streamURL: "https://ice2.somafm.com/indiepop-128-mp3",
-            colorHex: "F59E0B"
-        ),
-        RadioStation(
-            name: "Sonic Universe",
-            genre: "Nu-Jazz / Avant-Garde",
-            streamURL: "https://ice2.somafm.com/sonicuniverse-128-mp3",
-            colorHex: "3B82F6"
-        ),
-        RadioStation(
-            name: "Lush",
-            genre: "Dreamy / Vocals",
-            streamURL: "https://ice2.somafm.com/lush-128-mp3",
-            colorHex: "FA2D48"
+            colorHex: "8B5CF6"
         )
     ]
 }
 
 extension Color {
+    static let appleMusicRed = Color(hex: "FA243C")
+
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var int: UInt64 = 0
@@ -177,7 +246,7 @@ extension Color {
         case 6:
             (r, g, b) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
         default:
-            (r, g, b) = (250, 45, 72)
+            (r, g, b) = (250, 36, 60)
         }
         self.init(
             .sRGB,

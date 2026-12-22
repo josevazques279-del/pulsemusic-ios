@@ -3,33 +3,35 @@ import SwiftUI
 struct MainTabView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: AudioPlayerManager
+    @EnvironmentObject var catalog: VerifiedCatalogService
+
     @State private var selectedTab: Int = 0
     @State private var showNowPlaying: Bool = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
+                HomeView()
+                    .tabItem {
+                        Label("Inicio", systemImage: "house.fill")
+                    }
+                    .tag(0)
+
+                BrowseView()
+                    .tabItem {
+                        Label("Explorar", systemImage: "square.grid.2x2.fill")
+                    }
+                    .tag(1)
+
                 LibraryView()
                     .tabItem {
                         Label("Biblioteca", systemImage: "music.note.list")
                     }
-                    .tag(0)
-
-                PlaylistsView()
-                    .tabItem {
-                        Label("Playlists", systemImage: "rectangle.stack.fill")
-                    }
-                    .tag(1)
-
-                RadioView()
-                    .tabItem {
-                        Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                    }
                     .tag(2)
 
-                SettingsView()
+                SearchView()
                     .tabItem {
-                        Label("Ajustes", systemImage: "slider.horizontal.3")
+                        Label("Buscar", systemImage: "magnifyingglass")
                     }
                     .tag(3)
             }
@@ -38,8 +40,8 @@ struct MainTabView: View {
                 MiniPlayerBar(track: track) {
                     showNowPlaying = true
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 56)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 54)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -47,6 +49,10 @@ struct MainTabView: View {
             NowPlayingView()
                 .environmentObject(library)
                 .environmentObject(player)
+                .environmentObject(catalog)
+        }
+        .task {
+            await catalog.loadHomeIfNeeded()
         }
     }
 }
@@ -59,17 +65,25 @@ struct MiniPlayerBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TrackArtworkView(track: track, size: 44, cornerRadius: 8)
+            TrackArtworkView(track: track, size: 42, cornerRadius: 7)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text(track.isStream ? "EN VIVO • \(track.artist)" : track.artist)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    if track.isVerifiedArtist {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.appleMusicRed)
+                    }
+                    Text(track.isStream ? "EN VIVO • \(track.artist)" : track.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
 
             Spacer()
@@ -94,12 +108,12 @@ struct MiniPlayerBar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 0.6)
         )
-        .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+        .shadow(color: .black.opacity(0.5), radius: 14, y: 6)
         .contentShape(Rectangle())
         .onTapGesture {
             onTap()
@@ -111,7 +125,7 @@ struct TrackArtworkView: View {
     @EnvironmentObject var library: LibraryStore
     let track: Track
     var size: CGFloat = 52
-    var cornerRadius: CGFloat = 10
+    var cornerRadius: CGFloat = 8
 
     var body: some View {
         if let image = library.artworkImage(for: track) {
@@ -120,21 +134,47 @@ struct TrackArtworkView: View {
                 .scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        } else {
-            ZStack {
-                LinearGradient(
-                    colors: track.isStream
-                        ? [Color(hex: "8B5CF6"), Color(hex: "EC4899")]
-                        : [Color(hex: "FA2D48"), Color(hex: "6D28D9")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Image(systemName: track.isStream ? "dot.radiowaves.left.and.right" : "music.note")
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
+        } else if let remoteURL = track.remoteArtworkURL {
+            AsyncImage(url: remoteURL) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                default:
+                    placeholderGradient
+                }
             }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            placeholderGradient
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
+    }
+
+    private var placeholderGradient: some View {
+        ZStack {
+            LinearGradient(
+                colors: track.isStream
+                    ? [Color.appleMusicRed, Color(hex: "F59E0B")]
+                    : [Color.appleMusicRed, Color(hex: "581C87")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Image(systemName: track.isStream ? "dot.radiowaves.left.and.right" : "music.note")
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+        }
+    }
+}
+
+struct VerifiedBadge: View {
+    var size: CGFloat = 13
+    var body: some View {
+        Image(systemName: "checkmark.seal.fill")
+            .font(.system(size: size))
+            .foregroundStyle(Color.appleMusicRed)
     }
 }

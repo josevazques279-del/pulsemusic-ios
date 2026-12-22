@@ -330,14 +330,27 @@ final class AudioPlayerManager: ObservableObject {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
 
-        if let artURL = track.artworkURL,
+        if let artURL = track.localArtworkURL,
            let data = try? Data(contentsOf: artURL),
            let image = UIImage(data: data) {
             let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             info[MPMediaItemPropertyArtwork] = artwork
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        } else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            if let remoteURL = track.remoteArtworkURL {
+                let trackId = track.id
+                Task {
+                    if let (data, _) = try? await URLSession.shared.data(from: remoteURL),
+                       let image = UIImage(data: data),
+                       self.currentTrack?.id == trackId {
+                        var updated = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info
+                        updated[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                        MPNowPlayingInfoCenter.default().nowPlayingInfo = updated
+                    }
+                }
+            }
         }
-
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     private func updateNowPlayingElapsed() {

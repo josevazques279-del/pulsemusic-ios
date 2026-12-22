@@ -78,6 +78,44 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    func isSaved(_ track: Track) -> Bool {
+        tracks.contains { existing in
+            existing.id == track.id ||
+            (existing.title.caseInsensitiveCompare(track.title) == .orderedSame &&
+             existing.artist.caseInsensitiveCompare(track.artist) == .orderedSame)
+        }
+    }
+
+    func isFavorite(_ track: Track) -> Bool {
+        tracks.first(where: {
+            $0.id == track.id ||
+            ($0.title.caseInsensitiveCompare(track.title) == .orderedSame &&
+             $0.artist.caseInsensitiveCompare(track.artist) == .orderedSame)
+        })?.isFavorite ?? false
+    }
+
+    func addCatalogTrackToLibrary(_ track: Track) {
+        guard !isSaved(track) else { return }
+        tracks.insert(track, at: 0)
+        saveState()
+    }
+
+    func toggleFavorite(_ track: Track) {
+        if let idx = tracks.firstIndex(where: {
+            $0.id == track.id ||
+            ($0.title.caseInsensitiveCompare(track.title) == .orderedSame &&
+             $0.artist.caseInsensitiveCompare(track.artist) == .orderedSame)
+        }) {
+            tracks[idx].isFavorite.toggle()
+            saveState()
+        } else {
+            var copy = track
+            copy.isFavorite = true
+            tracks.insert(copy, at: 0)
+            saveState()
+        }
+    }
+
     func importFiles(from urls: [URL]) {
         guard !urls.isEmpty else { return }
         isImporting = true
@@ -124,8 +162,6 @@ final class LibraryStore: ObservableObject {
     func scanDocumentsMusicFolder() async {
         let fm = FileManager.default
         let existingFileNames = Set(tracks.compactMap { $0.fileName })
-
-        // Scan both Documents/Music and top-level Documents (for iTunes File Sharing / Files app)
         let candidateDirs = [Self.musicDirectory, Self.documentsDirectory]
         var addedAny = false
 
@@ -136,7 +172,7 @@ final class LibraryStore: ObservableObject {
                 guard Self.supportedExtensions.contains(ext) else { continue }
 
                 var finalURL = itemURL
-                var fileName = itemURL.lastPathComponent
+                let fileName = itemURL.lastPathComponent
 
                 if dir == Self.documentsDirectory {
                     let movedURL = Self.musicDirectory.appendingPathComponent(fileName)
@@ -194,10 +230,10 @@ final class LibraryStore: ObservableObject {
                         album = val
                     }
                 case .commonKeyArtwork:
-                    if let data = try? await item.load(.dataValue), UIImage(data: data) != nil {
+                    if let data = try? await item.load(.dataValue), let img = UIImage(data: data) {
                         let artName = "\(UUID().uuidString).jpg"
                         let artURL = Self.artworkDirectory.appendingPathComponent(artName)
-                        if let img = UIImage(data: data), let jpeg = img.jpegData(compressionQuality: 0.8) {
+                        if let jpeg = img.jpegData(compressionQuality: 0.8) {
                             try? jpeg.write(to: artURL)
                             artworkFileName = artName
                         }
@@ -208,28 +244,23 @@ final class LibraryStore: ObservableObject {
             }
         }
 
+        let verified = VerifiedCatalogService.isVerifiedRegionalArtistName(artist)
         return Track(
             title: title,
             artist: artist,
             album: album,
             duration: duration,
             fileName: fileName,
-            artworkFileName: artworkFileName
+            artworkFileName: artworkFileName,
+            isVerifiedArtist: verified
         )
-    }
-
-    func toggleFavorite(_ track: Track) {
-        if let idx = tracks.firstIndex(where: { $0.id == track.id }) {
-            tracks[idx].isFavorite.toggle()
-            saveState()
-        }
     }
 
     func deleteTrack(_ track: Track) {
         if let url = track.localFileURL {
             try? FileManager.default.removeItem(at: url)
         }
-        if let artURL = track.artworkURL {
+        if let artURL = track.localArtworkURL {
             try? FileManager.default.removeItem(at: artURL)
         }
         tracks.removeAll { $0.id == track.id }
@@ -252,6 +283,9 @@ final class LibraryStore: ObservableObject {
     }
 
     func addTrack(_ track: Track, to playlist: Playlist) {
+        if !isSaved(track) {
+            tracks.insert(track, at: 0)
+        }
         guard let idx = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         if !playlists[idx].trackIDs.contains(track.id) {
             playlists[idx].trackIDs.append(track.id)
@@ -275,12 +309,12 @@ final class LibraryStore: ObservableObject {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, URL(string: trimmedURL) != nil else { return }
-        let colors = ["FA2D48", "8B5CF6", "2DD4BF", "F59E0B", "3B82F6", "EC4899"]
+        let colors = ["FA243C", "8B5CF6", "10B981", "F59E0B", "3B82F6", "EC4899"]
         let station = RadioStation(
             name: trimmedName,
             genre: genre.isEmpty ? "Stream personalizado" : genre,
             streamURL: trimmedURL,
-            colorHex: colors.randomElement() ?? "FA2D48"
+            colorHex: colors.randomElement() ?? "FA243C"
         )
         radioStations.insert(station, at: 0)
         saveState()
@@ -303,7 +337,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func artworkImage(for track: Track) -> UIImage? {
-        guard let url = track.artworkURL,
+        guard let url = track.localArtworkURL,
               let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }

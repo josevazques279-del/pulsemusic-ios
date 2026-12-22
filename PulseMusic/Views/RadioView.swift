@@ -15,8 +15,7 @@ struct RadioView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(library.radioStations) { station in
                         let isPlayingThis = player.currentTrack?.id == station.id && player.isPlaying
@@ -122,6 +121,5 @@ struct RadioView: View {
                     }
                 }
             }
-        }
     }
 }

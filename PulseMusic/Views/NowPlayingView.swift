@@ -8,52 +8,76 @@ struct NowPlayingView: View {
 
     @State private var isDraggingSlider = false
     @State private var dragTime: TimeInterval = 0
+    @State private var showQueue = false
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(hex: "1C1124"), Color(hex: "0A0A0E")],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            // Dynamic blurred Apple Music background
+            if let track = player.currentTrack, let url = track.remoteArtworkURL {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .blur(radius: 75)
+                            .overlay(Color.black.opacity(0.62))
+                    } else {
+                        defaultBackdrop
+                    }
+                }
+                .ignoresSafeArea()
+            } else {
+                defaultBackdrop
+            }
 
             if let track = player.currentTrack {
-                VStack(spacing: 24) {
+                VStack(spacing: 22) {
                     Capsule()
-                        .fill(Color.white.opacity(0.28))
-                        .frame(width: 42, height: 5)
-                        .padding(.top, 12)
+                        .fill(Color.white.opacity(0.32))
+                        .frame(width: 40, height: 5)
+                        .padding(.top, 10)
 
                     Spacer(minLength: 4)
 
-                    // Album Art
-                    TrackArtworkView(track: track, size: 300, cornerRadius: 24)
-                        .shadow(color: Color(hex: "FA2D48").opacity(0.32), radius: 30, y: 14)
-                        .scaleEffect(player.isPlaying ? 1.0 : 0.94)
-                        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: player.isPlaying)
+                    // Big Apple Music Artwork
+                    TrackArtworkView(track: track, size: 305, cornerRadius: 16)
+                        .shadow(color: .black.opacity(0.55), radius: 28, y: 16)
+                        .scaleEffect(player.isPlaying ? 1.0 : 0.88)
+                        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
 
-                    // Track info + Favorite
-                    HStack(alignment: .center) {
+                    // Title + Verified Artist + Favorite/Add buttons
+                    HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title)
                                 .font(.title2.bold())
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                            Text(track.isStream ? "EN VIVO • \(track.artist)" : "\(track.artist) — \(track.album)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+
+                            HStack(spacing: 5) {
+                                if track.isVerifiedArtist {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.appleMusicRed)
+                                }
+                                Text(track.isStream ? "EN VIVO • \(track.artist)" : track.artist)
+                                    .font(.body)
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(1)
+                            }
                         }
+
                         Spacer()
+
                         if !track.isStream {
-                            let isFav = library.tracks.first(where: { $0.id == track.id })?.isFavorite ?? track.isFavorite
+                            let isFav = library.isFavorite(track)
                             Button {
                                 library.toggleFavorite(track)
                             } label: {
-                                Image(systemName: isFav ? "heart.fill" : "heart")
-                                    .font(.title2)
-                                    .foregroundStyle(isFav ? Color(hex: "FA2D48") : .white.opacity(0.75))
+                                Image(systemName: isFav ? "star.fill" : "star")
+                                    .font(.title3)
+                                    .foregroundStyle(isFav ? Color.appleMusicRed : .white.opacity(0.85))
+                                    .frame(width: 34, height: 34)
+                                    .background(Color.white.opacity(0.14), in: Circle())
                             }
                         }
                     }
@@ -63,12 +87,12 @@ struct NowPlayingView: View {
                     if track.isStream {
                         HStack(spacing: 8) {
                             Circle()
-                                .fill(Color(hex: "FA2D48"))
+                                .fill(Color.appleMusicRed)
                                 .frame(width: 8, height: 8)
-                            Text("TRANSMISIÓN EN VIVO")
+                            Text("RADIO EN VIVO")
                                 .font(.caption.bold())
-                                .tracking(1.2)
-                                .foregroundStyle(.secondary)
+                                .tracking(1.4)
+                                .foregroundStyle(.white.opacity(0.8))
                         }
                         .padding(.vertical, 10)
                     } else {
@@ -89,56 +113,58 @@ struct NowPlayingView: View {
                                     }
                                 }
                             )
-                            .tint(Color(hex: "FA2D48"))
+                            .tint(.white)
 
                             HStack {
                                 Text(formatTime(isDraggingSlider ? dragTime : player.currentTime))
                                 Spacer()
-                                Text(formatTime(player.duration))
+                                if track.isRemotePreview {
+                                    Text("VISTA PREVIA OFICIAL")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .tracking(0.8)
+                                        .foregroundStyle(.white.opacity(0.55))
+                                    Spacer()
+                                }
+                                Text("-\(formatTime(max(0, player.duration - (isDraggingSlider ? dragTime : player.currentTime))))")
                             }
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.7))
                         }
                         .padding(.horizontal, 28)
                     }
 
-                    // Transport controls
-                    HStack(spacing: 30) {
+                    // Transport Controls
+                    HStack(spacing: 34) {
                         Button {
                             player.toggleShuffle()
                         } label: {
                             Image(systemName: "shuffle")
                                 .font(.title3)
-                                .foregroundStyle(player.isShuffleEnabled ? Color(hex: "FA2D48") : .white.opacity(0.65))
+                                .foregroundStyle(player.isShuffleEnabled ? Color.appleMusicRed : .white.opacity(0.65))
                         }
 
                         Button {
                             player.previousTrack()
                         } label: {
                             Image(systemName: "backward.fill")
-                                .font(.title)
+                                .font(.system(size: 30))
                                 .foregroundStyle(.white)
                         }
 
                         Button {
                             player.togglePlayPause()
                         } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(.white)
-                                    .frame(width: 68, height: 68)
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.title.bold())
-                                    .foregroundStyle(.black)
-                                    .offset(x: player.isPlaying ? 0 : 2)
-                            }
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 46))
+                                .foregroundStyle(.white)
+                                .frame(width: 60, height: 60)
                         }
 
                         Button {
                             player.nextTrack()
                         } label: {
                             Image(systemName: "forward.fill")
-                                .font(.title)
+                                .font(.system(size: 30))
                                 .foregroundStyle(.white)
                         }
 
@@ -147,11 +173,11 @@ struct NowPlayingView: View {
                         } label: {
                             Image(systemName: player.repeatMode.iconName)
                                 .font(.title3)
-                                .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.65) : Color(hex: "FA2D48"))
+                                .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.65) : Color.appleMusicRed)
                         }
                     }
 
-                    // Bottom utilities (AirPlay + Playback Rate + Sleep Timer indicator)
+                    // Bottom Apple Music Utility Row (AirPlay + Up Next Queue)
                     HStack {
                         AirPlayRoutePicker()
                             .frame(width: 36, height: 36)
@@ -161,41 +187,74 @@ struct NowPlayingView: View {
                         if let remaining = player.sleepTimerRemaining {
                             Label(formatTime(remaining), systemImage: "moon.zzz.fill")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(Color(hex: "FA2D48"))
+                                .foregroundStyle(.white)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.1), in: Capsule())
+                                .background(Color.white.opacity(0.16), in: Capsule())
                         }
 
                         Spacer()
 
-                        if !track.isStream {
-                            Menu {
-                                ForEach([0.75, 1.0, 1.25, 1.5], id: \.self) { rate in
-                                    Button("\(String(format: "%.2gx", rate))") {
-                                        player.setPlaybackRate(Float(rate))
-                                    }
-                                }
-                            } label: {
-                                Text("\(String(format: "%.2gx", player.playbackRate))")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white.opacity(0.85))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(Color.white.opacity(0.12), in: Capsule())
-                            }
+                        Button {
+                            showQueue = true
+                        } label: {
+                            Image(systemName: "list.bullet")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.85))
+                                .frame(width: 36, height: 36)
                         }
                     }
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 20)
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, 18)
 
                     Spacer(minLength: 4)
                 }
-            } else {
-                Text("Nada en reproducción")
-                    .foregroundStyle(.secondary)
             }
         }
+        .sheet(isPresented: $showQueue) {
+            NavigationStack {
+                List {
+                    Section("A continuación") {
+                        ForEach(player.queue) { item in
+                            Button {
+                                player.play(track: item, in: player.queue)
+                                showQueue = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    TrackArtworkView(track: item, size: 42, cornerRadius: 7)
+                                    VStack(alignment: .leading) {
+                                        Text(item.title)
+                                            .foregroundStyle(player.currentTrack?.id == item.id ? Color.appleMusicRed : .primary)
+                                            .lineLimit(1)
+                                        Text(item.artist)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .navigationTitle("Cola de reproducción")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Listo") { showQueue = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private var defaultBackdrop: some View {
+        LinearGradient(
+            colors: [Color(hex: "2B0E17"), Color(hex: "0A0A0E")],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
     }
 }
 
@@ -203,7 +262,7 @@ struct AirPlayRoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.tintColor = .white
-        picker.activeTintColor = UIColor(Color(hex: "FA2D48"))
+        picker.activeTintColor = UIColor(Color.appleMusicRed)
         picker.prioritizesVideoDevices = false
         return picker
     }

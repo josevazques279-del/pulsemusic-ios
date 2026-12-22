@@ -12,8 +12,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 Section("Temporizador de apagado") {
                     if let remaining = player.sleepTimerRemaining {
                         HStack {
@@ -104,6 +103,5 @@ struct SettingsView: View {
                     .listRowSeparator(.hidden)
             }
             .navigationTitle("Ajustes")
-        }
     }
 }
