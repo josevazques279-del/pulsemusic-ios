@@ -160,6 +160,14 @@ final class VerifiedCatalogService: ObservableObject {
         return fetched
     }
 
+    func ensureArtwork(for artist: VerifiedArtist) async {
+        if artistArtworkCache[artist.id] != nil { return }
+        let fetched = await fetchTracks(query: artist.searchQuery, limit: 3, regionalOnly: false, exactArtistFilter: artist.name)
+        if let art = fetched.first?.artworkURLString {
+            artistArtworkCache[artist.id] = art
+        }
+    }
+
     func search(query: String, regionalOnly: Bool) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {

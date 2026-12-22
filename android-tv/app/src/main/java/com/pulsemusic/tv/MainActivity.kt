@@ -373,7 +373,7 @@ fun HomeTvScreen(vm: TvMusicViewModel) {
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(VerifiedMusicCatalog.verifiedArtists.take(14)) { artist ->
-                    ArtistCircleCard(artist = artist) {
+                    ArtistCircleCard(artist = artist, vm = vm) {
                         vm.openArtist(artist)
                     }
                 }
@@ -448,7 +448,7 @@ fun RegionalTvScreen(vm: TvMusicViewModel) {
             modifier = Modifier.fillMaxSize()
         ) {
             items(filtered) { artist ->
-                ArtistGridCard(artist = artist) {
+                ArtistGridCard(artist = artist, vm = vm) {
                     vm.openArtist(artist)
                 }
             }
@@ -662,8 +662,12 @@ fun GenreBannerCard(genre: RegionalGenre, onClick: () -> Unit) {
 }
 
 @Composable
-fun ArtistCircleCard(artist: VerifiedArtist, onClick: () -> Unit) {
+fun ArtistCircleCard(artist: VerifiedArtist, vm: TvMusicViewModel, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val artworkUrl = vm.artistArtworkMap[artist.id]
+    LaunchedEffect(artist.id) {
+        vm.ensureArtistArtwork(artist)
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -683,7 +687,16 @@ fun ArtistCircleCard(artist: VerifiedArtist, onClick: () -> Unit) {
                 .background(Color(artist.colorHex)),
             contentAlignment = Alignment.Center
         ) {
-            Text(artist.name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            if (!artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = artist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(artist.name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -694,8 +707,12 @@ fun ArtistCircleCard(artist: VerifiedArtist, onClick: () -> Unit) {
 }
 
 @Composable
-fun ArtistGridCard(artist: VerifiedArtist, onClick: () -> Unit) {
+fun ArtistGridCard(artist: VerifiedArtist, vm: TvMusicViewModel, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val artworkUrl = vm.artistArtworkMap[artist.id]
+    LaunchedEffect(artist.id) {
+        vm.ensureArtistArtwork(artist)
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = CardDark),
         border = if (focused) BorderStroke(2.5.dp, Color.White) else null,
@@ -713,12 +730,21 @@ fun ArtistGridCard(artist: VerifiedArtist, onClick: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color(artist.colorHex)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(artist.name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (!artworkUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = artworkUrl,
+                        contentDescription = artist.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(artist.name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

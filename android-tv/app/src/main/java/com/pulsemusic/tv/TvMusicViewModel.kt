@@ -63,6 +63,7 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
 
     val favorites = mutableStateListOf<MusicTrack>()
     val recentlyPlayed = mutableStateListOf<MusicTrack>()
+    val artistArtworkMap = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private var queue: List<MusicTrack> = emptyList()
     private var queueIndex: Int = 0
 
@@ -143,17 +144,34 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun ensureArtistArtwork(artist: VerifiedArtist) {
+        if (artistArtworkMap.containsKey(artist.id)) return
+        viewModelScope.launch {
+            val found = VerifiedMusicCatalog.searchVerifiedTracks(
+                query = artist.searchQuery,
+                limit = 3,
+                regionalOnly = false,
+                exactArtist = artist.name
+            )
+            found.firstOrNull()?.artworkUrl?.let { art ->
+                artistArtworkMap[artist.id] = art
+            }
+        }
+    }
+
     fun openArtist(artist: VerifiedArtist) {
         selectedArtist = artist
         artistTracks = emptyList()
         viewModelScope.launch {
             isLoadingArtist = true
-            artistTracks = VerifiedMusicCatalog.searchVerifiedTracks(
+            val tracks = VerifiedMusicCatalog.searchVerifiedTracks(
                 query = artist.searchQuery,
                 limit = 25,
                 regionalOnly = false,
                 exactArtist = artist.name
             )
+            artistTracks = tracks
+            tracks.firstOrNull()?.artworkUrl?.let { artistArtworkMap[artist.id] = it }
             isLoadingArtist = false
         }
     }

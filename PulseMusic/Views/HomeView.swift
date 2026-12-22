@@ -211,6 +211,9 @@ struct VerifiedArtistCircleCard: View {
                 .lineLimit(1)
                 .frame(width: 92)
         }
+        .task(id: artist.id) {
+            await catalog.ensureArtwork(for: artist)
+        }
     }
 
     private var artistInitialCircle: some View {

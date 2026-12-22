@@ -188,6 +188,9 @@ struct BrowseView: View {
                     .lineLimit(1)
             }
         }
+        .task(id: artist.id) {
+            await catalog.ensureArtwork(for: artist)
+        }
     }
 }
 
