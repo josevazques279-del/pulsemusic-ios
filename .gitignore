@@ -1,0 +1,9 @@
+.DS_Store
+build/
+*.xcodeproj
+*.ipa
+*.apk
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties

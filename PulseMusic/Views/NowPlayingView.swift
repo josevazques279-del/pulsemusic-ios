@@ -9,10 +9,12 @@ struct NowPlayingView: View {
     @State private var isDraggingSlider = false
     @State private var dragTime: TimeInterval = 0
     @State private var showQueue = false
+    @State private var showLyrics = false
+    @State private var lyricsText: String = ""
+    @State private var isLoadingLyrics = false
 
     var body: some View {
         ZStack {
-            // Dynamic blurred Apple Music background
             if let track = player.currentTrack, let url = track.remoteArtworkURL {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
@@ -31,71 +33,113 @@ struct NowPlayingView: View {
             }
 
             if let track = player.currentTrack {
-                VStack(spacing: 22) {
+                VStack(spacing: 18) {
                     Capsule()
                         .fill(Color.white.opacity(0.32))
                         .frame(width: 40, height: 5)
                         .padding(.top, 10)
 
-                    Spacer(minLength: 4)
-
-                    // Big Apple Music Artwork
-                    TrackArtworkView(track: track, size: 305, cornerRadius: 16)
-                        .shadow(color: .black.opacity(0.55), radius: 28, y: 16)
-                        .scaleEffect(player.isPlaying ? 1.0 : 0.88)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
-
-                    // Title + Verified Artist + Favorite/Add buttons
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(track.title)
-                                .font(.title2.bold())
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-
-                            HStack(spacing: 5) {
-                                if track.isVerifiedArtist {
-                                    Image(systemName: "checkmark.seal.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(Color.appleMusicRed)
+                    if showLyrics {
+                        // Apple Music Live Lyrics Overlay
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 12) {
+                                TrackArtworkView(track: track, size: 48, cornerRadius: 8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.title)
+                                        .font(.headline)
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    HStack(spacing: 4) {
+                                        if track.isVerifiedArtist { VerifiedBadge(size: 11) }
+                                        Text(track.artist)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.white.opacity(0.75))
+                                            .lineLimit(1)
+                                    }
                                 }
-                                Text(track.isStream ? "EN VIVO • \(track.artist)" : track.artist)
-                                    .font(.body)
-                                    .foregroundStyle(.white.opacity(0.75))
-                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 24)
+
+                            ScrollView {
+                                if isLoadingLyrics {
+                                    ProgressView("Buscando letra...")
+                                        .tint(.white)
+                                        .padding(.top, 60)
+                                        .frame(maxWidth: .infinity)
+                                } else {
+                                    Text(lyricsText)
+                                        .font(.title3.weight(.bold))
+                                        .lineSpacing(8)
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 24)
+                                        .padding(.vertical, 12)
+                                }
                             }
                         }
-
-                        Spacer()
-
-                        if !track.isStream {
-                            let isFav = library.isFavorite(track)
-                            Button {
-                                library.toggleFavorite(track)
-                            } label: {
-                                Image(systemName: isFav ? "star.fill" : "star")
-                                    .font(.title3)
-                                    .foregroundStyle(isFav ? Color.appleMusicRed : .white.opacity(0.85))
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.white.opacity(0.14), in: Circle())
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 28)
-
-                    // Scrubber or Live badge
-                    if track.isStream {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(Color.appleMusicRed)
-                                .frame(width: 8, height: 8)
-                            Text("RADIO EN VIVO")
-                                .font(.caption.bold())
-                                .tracking(1.4)
-                                .foregroundStyle(.white.opacity(0.8))
-                        }
-                        .padding(.vertical, 10)
+                        .frame(maxHeight: .infinity)
                     } else {
+                        Spacer(minLength: 4)
+
+                        TrackArtworkView(track: track, size: 295, cornerRadius: 16)
+                            .shadow(color: .black.opacity(0.55), radius: 28, y: 16)
+                            .scaleEffect(player.isPlaying ? 1.0 : 0.88)
+                            .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
+
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(track.title)
+                                    .font(.title2.bold())
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+
+                                HStack(spacing: 5) {
+                                    if track.isVerifiedArtist {
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(Color.appleMusicRed)
+                                    }
+                                    Text(track.isStream ? "EN VIVO • \(track.artist)" : track.artist)
+                                        .font(.body)
+                                        .foregroundStyle(.white.opacity(0.75))
+                                        .lineLimit(1)
+                                }
+                            }
+
+                            Spacer()
+
+                            if !track.isStream {
+                                let isFav = library.isFavorite(track)
+                                Button {
+                                    library.toggleFavorite(track)
+                                } label: {
+                                    Image(systemName: isFav ? "star.fill" : "star")
+                                        .font(.title3)
+                                        .foregroundStyle(isFav ? Color.appleMusicRed : .white.opacity(0.85))
+                                        .frame(width: 34, height: 34)
+                                        .background(Color.white.opacity(0.14), in: Circle())
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 28)
+                    }
+
+                    // Lossless / Audio badge
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform.badge.mic")
+                            .font(.caption2)
+                        Text(track.isStream ? "RADIO HD EN VIVO" : "AUDIO DIGITAL • \(player.selectedEQPreset.uppercased())")
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(0.8)
+                    }
+                    .foregroundStyle(.white.opacity(0.65))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.1), in: Capsule())
+
+                    // Scrubber
+                    if !track.isStream {
                         VStack(spacing: 6) {
                             Slider(
                                 value: Binding(
@@ -118,13 +162,6 @@ struct NowPlayingView: View {
                             HStack {
                                 Text(formatTime(isDraggingSlider ? dragTime : player.currentTime))
                                 Spacer()
-                                if track.isRemotePreview {
-                                    Text("VISTA PREVIA OFICIAL")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .tracking(0.8)
-                                        .foregroundStyle(.white.opacity(0.55))
-                                    Spacer()
-                                }
                                 Text("-\(formatTime(max(0, player.duration - (isDraggingSlider ? dragTime : player.currentTime))))")
                             }
                             .font(.caption.monospacedDigit())
@@ -177,20 +214,45 @@ struct NowPlayingView: View {
                         }
                     }
 
-                    // Bottom Apple Music Utility Row (AirPlay + Up Next Queue)
+                    // Bottom Apple Music Utility Bar (Lyrics + AirPlay + EQ + Queue)
                     HStack {
+                        Button {
+                            withAnimation { showLyrics.toggle() }
+                            if showLyrics {
+                                Task { await fetchLyrics(for: track) }
+                            }
+                        } label: {
+                            Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                                .font(.title3)
+                                .foregroundStyle(showLyrics ? Color.appleMusicRed : .white.opacity(0.85))
+                                .frame(width: 36, height: 36)
+                        }
+
+                        Spacer()
+
                         AirPlayRoutePicker()
                             .frame(width: 36, height: 36)
 
                         Spacer()
 
-                        if let remaining = player.sleepTimerRemaining {
-                            Label(formatTime(remaining), systemImage: "moon.zzz.fill")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.16), in: Capsule())
+                        Menu {
+                            ForEach(AudioPlayerManager.eqPresets, id: \.self) { preset in
+                                Button {
+                                    player.selectedEQPreset = preset
+                                } label: {
+                                    HStack {
+                                        Text(preset)
+                                        if player.selectedEQPreset == preset {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "slider.vertical.3")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.85))
+                                .frame(width: 36, height: 36)
                         }
 
                         Spacer()
@@ -204,10 +266,8 @@ struct NowPlayingView: View {
                                 .frame(width: 36, height: 36)
                         }
                     }
-                    .padding(.horizontal, 36)
-                    .padding(.bottom, 18)
-
-                    Spacer(minLength: 4)
+                    .padding(.horizontal, 34)
+                    .padding(.bottom, 16)
                 }
             }
         }
@@ -245,6 +305,31 @@ struct NowPlayingView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func fetchLyrics(for track: Track) async {
+        guard !track.isStream else {
+            lyricsText = "Transmisión de radio en vivo."
+            return
+        }
+        isLoadingLyrics = true
+        defer { isLoadingLyrics = false }
+
+        let artistEnc = track.artist.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        let titleEnc = track.title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        guard let url = URL(string: "https://api.lyrics.ovh/v1/\(artistEnc)/\(titleEnc)") else {
+            lyricsText = "Letra no disponible para esta canción."
+            return
+        }
+
+        struct LyricsResp: Decodable { let lyrics: String? }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let decoded = try? JSONDecoder().decode(LyricsResp.self, from: data),
+           let text = decoded.lyrics, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lyricsText = text
+        } else {
+            lyricsText = "Letra no disponible por el momento para \"\(track.title)\" de \(track.artist)."
         }
     }
 

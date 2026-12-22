@@ -1,4 +1,4 @@
-name: Build Unsigned iOS IPA
+name: Build iOS IPA & Android TV APK
 
 on:
   push:
@@ -9,8 +9,51 @@ permissions:
   contents: write
 
 jobs:
-  build-ipa:
-    runs-on: macos-latest
+  build-android-tv-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.8
+
+      - name: Build Android + Android TV Release APK
+        working-directory: android-tv
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../PulseMusic-TV-Android.apk
+          ls -lh ../PulseMusic-TV-Android.apk
+
+      - name: Upload Android TV APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseMusic-TV-Android-apk
+          path: PulseMusic-TV-Android.apk
+
+      - name: Publish Android TV APK to Release v1.1.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.1.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PulseMusic-TV-Android.apk --clobber
+          else
+            gh release create "$TAG" PulseMusic-TV-Android.apk \
+              --title "PulseMusic v1.1.0 (iOS IPA + Android TV APK)" \
+              --notes "PulseMusic estilo Apple Music con solo artistas verificados y todo el Regional Mexicano. Incluye .ipa sin firmar para iOS y .apk compatible con Android TV / Google TV (con atajos de control remoto y micrófono) y celulares Android."
+          fi
+
+  build-ios-ipa:
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -49,21 +92,21 @@ jobs:
           zip -r -y PulseMusic.ipa Payload
           ls -lh PulseMusic.ipa
 
-      - name: Upload IPA artifact
+      - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: PulseMusic-unsigned-ipa
           path: PulseMusic.ipa
 
-      - name: Publish GitHub Release with IPA
+      - name: Publish iOS IPA to Release v1.1.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.0"
+          TAG="v1.1.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" PulseMusic.ipa --clobber
           else
             gh release create "$TAG" PulseMusic.ipa \
-              --title "PulseMusic v1.0.0 (Unsigned IPA)" \
-              --notes "Aplicación nativa de música para iOS (SwiftUI, iOS 16+) compilada sin firmar, lista para firmar con ESign, Feather, Scarlet, AltStore, SideStore o Sideloadly."
+              --title "PulseMusic v1.1.0 (iOS IPA + Android TV APK)" \
+              --notes "PulseMusic estilo Apple Music con solo artistas verificados y todo el Regional Mexicano. Incluye .ipa sin firmar para iOS y .apk compatible con Android TV / Google TV (con atajos de control remoto y micrófono) y celulares Android."
           fi

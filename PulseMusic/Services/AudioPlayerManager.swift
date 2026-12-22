@@ -16,6 +16,17 @@ final class AudioPlayerManager: ObservableObject {
     @Published var repeatMode: RepeatMode = .off
     @Published var playbackRate: Float = 1.0
     @Published var sleepTimerRemaining: TimeInterval? = nil
+    @Published var recentlyPlayed: [Track] = []
+    @Published var selectedEQPreset: String = "Regional Mexicano"
+
+    static let eqPresets: [String] = [
+        "Regional Mexicano",
+        "Bass Booster",
+        "Apple Digital Master",
+        "Acústico",
+        "Noche",
+        "Plano"
+    ]
 
     private var player: AVPlayer?
     private var timeObserver: Any?
@@ -133,6 +144,11 @@ final class AudioPlayerManager: ObservableObject {
         self.currentTrack = track
         self.currentTime = 0
         self.duration = track.duration
+        recentlyPlayed.removeAll { $0.title == track.title && $0.artist == track.artist }
+        recentlyPlayed.insert(track, at: 0)
+        if recentlyPlayed.count > 20 {
+            recentlyPlayed = Array(recentlyPlayed.prefix(20))
+        }
 
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
