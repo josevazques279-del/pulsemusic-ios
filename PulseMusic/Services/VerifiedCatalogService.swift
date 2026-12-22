@@ -11,7 +11,7 @@ final class VerifiedCatalogService: ObservableObject {
     @Published var isSearching: Bool = false
 
     // Curated roster of Verified Regional Mexicano artists across all sub-genres
-    static let verifiedRegionalArtists: [VerifiedArtist] = [
+    nonisolated static let verifiedRegionalArtists: [VerifiedArtist] = [
         // Corridos Tumbados & Bélicos
         VerifiedArtist(name: "Peso Pluma", genre: .corridosTumbados, accentHex: "FA243C"),
         VerifiedArtist(name: "Natanael Cano", genre: .corridosTumbados, accentHex: "E11D48"),
@@ -67,28 +67,28 @@ final class VerifiedCatalogService: ObservableObject {
     ]
 
     // Blocked keywords to guarantee NO unofficial covers, karaoke, or tribute uploads
-    private static let blockedKeywords: [String] = [
+    nonisolated private static let blockedKeywords: [String] = [
         "karaoke", "tribute", "tributo", "originally performed", "in the style of",
         "cover band", "ringtone", "lullaby", "8-bit", "piano version", "made famous by"
     ]
 
-    private static let verifiedNormalizedNames: [String] = verifiedRegionalArtists.map {
+    nonisolated private static let verifiedNormalizedNames: [String] = verifiedRegionalArtists.map {
         normalize($0.name)
     }
 
-    static func normalize(_ text: String) -> String {
+    nonisolated static func normalize(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func isVerifiedRegionalArtistName(_ artistName: String) -> Bool {
+    nonisolated static func isVerifiedRegionalArtistName(_ artistName: String) -> Bool {
         let norm = normalize(artistName)
         return verifiedNormalizedNames.contains { verified in
             norm.contains(verified) || verified.contains(norm)
         }
     }
 
-    static func isCleanOfficialTrack(title: String, artist: String, album: String) -> Bool {
+    nonisolated static func isCleanOfficialTrack(title: String, artist: String, album: String) -> Bool {
         let combined = normalize("\(title) \(artist) \(album)")
         for bad in blockedKeywords {
             if combined.contains(bad) { return false }

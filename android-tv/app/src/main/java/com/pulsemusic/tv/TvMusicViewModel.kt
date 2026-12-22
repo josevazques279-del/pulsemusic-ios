@@ -1,6 +1,7 @@
 package com.pulsemusic.tv
 
 import android.app.Application
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.runtime.getValue
@@ -10,19 +11,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class TvTab(val label: String) {
     HOME("Inicio"),
-    REGIONAL("Regional Mexicano"),
+    REGIONAL("Regional"),
     RADIO("Radio"),
     FAVORITES("Favoritas"),
     SEARCH("Buscar")
 }
 
 class TvMusicViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("pulsemusic_tv_prefs", Context.MODE_PRIVATE)
+
     var selectedTab by mutableStateOf(TvTab.HOME)
     var selectedGenre by mutableStateOf<RegionalGenre?>(null)
     var selectedArtist by mutableStateOf<VerifiedArtist?>(null)
@@ -57,22 +67,76 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
     private var queueIndex: Int = 0
 
     private var mediaPlayer: MediaPlayer? = null
+    private var playbackToken: Long = 0L
+    private var prepareJob: Job? = null
     private var progressJob: Job? = null
     private var searchJob: Job? = null
 
     init {
+        loadFavoritesFromPrefs()
         loadHome()
+    }
+
+    private fun loadFavoritesFromPrefs() {
+        val raw = prefs.getString("favorites_json", null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            val loaded = mutableListOf<MusicTrack>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                loaded.add(
+                    MusicTrack(
+                        id = obj.optString("id"),
+                        title = obj.optString("title"),
+                        artist = obj.optString("artist"),
+                        album = obj.optString("album"),
+                        streamUrl = obj.optString("streamUrl"),
+                        artworkUrl = obj.optString("artworkUrl").takeIf { it.isNotBlank() },
+                        isVerified = obj.optBoolean("isVerified", true),
+                        isLiveRadio = obj.optBoolean("isLiveRadio", false)
+                    )
+                )
+            }
+            favorites.clear()
+            favorites.addAll(loaded)
+        } catch (_: Exception) {}
+    }
+
+    private fun saveFavoritesToPrefs() {
+        try {
+            val arr = JSONArray()
+            favorites.forEach { t ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", t.id)
+                        put("title", t.title)
+                        put("artist", t.artist)
+                        put("album", t.album)
+                        put("streamUrl", t.streamUrl)
+                        put("artworkUrl", t.artworkUrl ?: "")
+                        put("isVerified", t.isVerified)
+                        put("isLiveRadio", t.isLiveRadio)
+                    }
+                )
+            }
+            prefs.edit().putString("favorites_json", arr.toString()).apply()
+        } catch (_: Exception) {}
     }
 
     fun loadHome() {
         if (isLoadingHome) return
         viewModelScope.launch {
             isLoadingHome = true
-            val spotlights = listOf("Peso Pluma", "Natanael Cano", "Junior H", "Fuerza Regida", "Carin Leon", "Christian Nodal", "Grupo Frontera", "Banda MS")
-            val collected = mutableListOf<MusicTrack>()
-            for (name in spotlights) {
-                val tracks = VerifiedMusicCatalog.searchVerifiedTracks(name, limit = 5, regionalOnly = true)
-                collected.addAll(tracks.take(3))
+            val spotlights = listOf(
+                "Peso Pluma", "Natanael Cano", "Junior H", "Fuerza Regida",
+                "Carin Leon", "Christian Nodal", "Grupo Frontera", "Banda MS"
+            )
+            val collected = coroutineScope {
+                spotlights.map { name ->
+                    async {
+                        VerifiedMusicCatalog.searchVerifiedTracks(name, limit = 5, regionalOnly = true).take(3)
+                    }
+                }.awaitAll().flatten()
             }
             featuredTracks = collected.distinctBy { VerifiedMusicCatalog.normalize("${it.title}-${it.artist}") }
             isLoadingHome = false
@@ -106,7 +170,7 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         searchJob = viewModelScope.launch {
-            delay(320)
+            delay(300)
             isSearching = true
             searchResults = VerifiedMusicCatalog.searchVerifiedTracks(
                 query = query,
@@ -187,7 +251,7 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun showBanner(message: String) {
+    fun showBanner(message: String) {
         voiceStatusBanner = message
         viewModelScope.launch {
             delay(3500)
@@ -204,7 +268,10 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startPlayback(track: MusicTrack) {
+        val token = ++playbackToken
+        prepareJob?.cancel()
         releasePlayer()
+
         currentTrack = track
         isBuffering = true
         isPlaying = false
@@ -218,39 +285,58 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
             recentlyPlayed.removeAt(recentlyPlayed.lastIndex)
         }
 
-        try {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                setDataSource(track.streamUrl)
-                setOnPreparedListener { player ->
+        prepareJob = viewModelScope.launch {
+            try {
+                val mp = withContext(Dispatchers.IO) {
+                    MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        setDataSource(track.streamUrl)
+                    }
+                }
+                if (token != playbackToken) {
+                    try { mp.release() } catch (_: Exception) {}
+                    return@launch
+                }
+
+                mp.setOnPreparedListener { player ->
+                    if (token != playbackToken) {
+                        try { player.release() } catch (_: Exception) {}
+                        return@setOnPreparedListener
+                    }
                     this@TvMusicViewModel.isBuffering = false
                     this@TvMusicViewModel.durationMs = if (track.isLiveRadio) 0 else player.duration.coerceAtLeast(0)
                     player.start()
                     this@TvMusicViewModel.isPlaying = true
                     startProgressUpdater()
                 }
-                setOnCompletionListener {
+                mp.setOnCompletionListener {
+                    if (token != playbackToken) return@setOnCompletionListener
                     this@TvMusicViewModel.isPlaying = false
                     if (!track.isLiveRadio) {
                         nextTrack()
                     }
                 }
-                setOnErrorListener { _, _, _ ->
+                mp.setOnErrorListener { _, _, _ ->
+                    if (token != playbackToken) return@setOnErrorListener true
                     this@TvMusicViewModel.isBuffering = false
                     this@TvMusicViewModel.isPlaying = false
+                    showBanner("No se pudo reproducir el audio. Verifica tu conexión.")
                     true
                 }
-                prepareAsync()
+                mediaPlayer = mp
+                mp.prepareAsync()
+            } catch (_: Exception) {
+                if (token == playbackToken) {
+                    isBuffering = false
+                    isPlaying = false
+                    showBanner("Error al conectar con el stream de audio.")
+                }
             }
-            mediaPlayer = mp
-        } catch (_: Exception) {
-            isBuffering = false
-            isPlaying = false
         }
     }
 
@@ -327,6 +413,7 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
             favorites.add(0, track)
             showBanner("Añadida a Favoritas")
         }
+        saveFavoritesToPrefs()
     }
 
     fun toggleLyrics() {
@@ -353,15 +440,21 @@ class TvMusicViewModel(application: Application) : AndroidViewModel(application)
 
     private fun releasePlayer() {
         progressJob?.cancel()
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
+        val old = mediaPlayer
         mediaPlayer = null
+        if (old != null) {
+            try {
+                old.stop()
+            } catch (_: Exception) {}
+            try {
+                old.release()
+            } catch (_: Exception) {}
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
+        prepareJob?.cancel()
         releasePlayer()
     }
 }

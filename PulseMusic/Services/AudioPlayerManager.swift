@@ -19,7 +19,7 @@ final class AudioPlayerManager: ObservableObject {
     @Published var recentlyPlayed: [Track] = []
     @Published var selectedEQPreset: String = "Regional Mexicano"
 
-    static let eqPresets: [String] = [
+    nonisolated static let eqPresets: [String] = [
         "Regional Mexicano",
         "Bass Booster",
         "Apple Digital Master",

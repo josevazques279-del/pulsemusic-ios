@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
             voiceLauncher.launch(intent)
         } catch (_: Exception) {
             viewModel.selectedTab = TvTab.SEARCH
+            viewModel.showBanner("Micrófono no disponible en este dispositivo — escribe para buscar")
         }
     }
 
@@ -804,40 +805,63 @@ fun TrackRowTv(
 
 @Composable
 fun TvMiniPlayerBar(track: MusicTrack, vm: TvMusicViewModel) {
-    Row(
+    val progress = if (vm.durationMs > 0) (vm.currentPosMs.toFloat() / vm.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color(0xFF1A1A24))
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (!track.artworkUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = track.artworkUrl,
-                contentDescription = track.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
+        if (!track.isLiveRadio && vm.durationMs > 0) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                color = AppleRed,
+                trackColor = Color.White.copy(alpha = 0.12f)
             )
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (!track.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = track.artworkUrl,
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                )
+            }
 
-        Column(modifier = Modifier.weight(1f).clickable { vm.showNowPlaying = true }) {
-            Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${track.artist}  •  Atajos TV: 🎤 Buscar | ⏯ Play/Pausa | CH+/CH- Siguiente | Menú Pantalla Completa",
-                color = Color.Gray,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            Column(modifier = Modifier.weight(1f).clickable { vm.showNowPlaying = true }) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (vm.isBuffering) "Cargando audio..." else "${track.artist}  •  🎤 Voz | ⏯ Play | CH+/CH-",
+                    color = Color.Gray,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-        TvFocusableButton(icon = Icons.Filled.SkipPrevious) { vm.previousTrack() }
-        TvFocusableButton(icon = if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, accent = true) {
-            vm.togglePlayPause()
+            TvFocusableButton(icon = Icons.Filled.SkipPrevious) { vm.previousTrack() }
+            if (vm.isBuffering) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(AppleRed),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
+                }
+            } else {
+                TvFocusableButton(icon = if (vm.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, accent = true) {
+                    vm.togglePlayPause()
+                }
+            }
+            TvFocusableButton(icon = Icons.Filled.SkipNext) { vm.nextTrack() }
+            TvFocusableButton(icon = Icons.Filled.OpenInFull) { vm.showNowPlaying = true }
         }
-        TvFocusableButton(icon = Icons.Filled.SkipNext) { vm.nextTrack() }
-        TvFocusableButton(icon = Icons.Filled.OpenInFull, label = "Abrir") { vm.showNowPlaying = true }
     }
 }
 

@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.pulsemusic.tv"
-    compileSdk = 35
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.pulsemusic.tv"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        targetSdk = 34
+        versionCode = 3
+        versionName = "1.1.1"
     }
 
     buildTypes {
