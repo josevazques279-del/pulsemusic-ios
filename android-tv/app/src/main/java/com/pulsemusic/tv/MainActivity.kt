@@ -80,9 +80,21 @@ class MainActivity : ComponentActivity() {
             ) {
                 PulseMusicTvApp(
                     vm = viewModel,
-                    onStartVoiceMic = { launchVoiceSearch() }
+                    onStartVoiceMic = { launchVoiceSearch() },
+                    onOpenYouTube = { track -> openFullSongOnYouTube(track) }
                 )
             }
+        }
+    }
+
+    private fun openFullSongOnYouTube(track: MusicTrack) {
+        viewModel.pause()
+        try {
+            val q = java.net.URLEncoder.encode("${track.artist} ${track.title} official audio", "UTF-8")
+            val uri = android.net.Uri.parse("https://www.youtube.com/results?search_query=$q")
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            viewModel.showBanner("Instala YouTube en tu TV/teléfono para abrir la canción completa")
         }
     }
 
@@ -172,7 +184,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PulseMusicTvApp(
     vm: TvMusicViewModel,
-    onStartVoiceMic: () -> Unit
+    onStartVoiceMic: () -> Unit,
+    onOpenYouTube: (MusicTrack) -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -180,7 +193,7 @@ fun PulseMusicTvApp(
             .background(BgDark)
     ) {
         if (vm.showNowPlaying && vm.currentTrack != null) {
-            NowPlayingTvScreen(vm = vm, onStartVoiceMic = onStartVoiceMic)
+            NowPlayingTvScreen(vm = vm, onStartVoiceMic = onStartVoiceMic, onOpenYouTube = onOpenYouTube)
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Apple Music TV Bar + Microphone Shortcut
@@ -892,7 +905,11 @@ fun TvMiniPlayerBar(track: MusicTrack, vm: TvMusicViewModel) {
 }
 
 @Composable
-fun NowPlayingTvScreen(vm: TvMusicViewModel, onStartVoiceMic: () -> Unit) {
+fun NowPlayingTvScreen(
+    vm: TvMusicViewModel,
+    onStartVoiceMic: () -> Unit,
+    onOpenYouTube: (MusicTrack) -> Unit
+) {
     val track = vm.currentTrack ?: return
     Box(
         modifier = Modifier
@@ -910,7 +927,12 @@ fun NowPlayingTvScreen(vm: TvMusicViewModel, onStartVoiceMic: () -> Unit) {
                     vm.showNowPlaying = false
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvFocusableButton(icon = Icons.Filled.Mic, label = "Voz", accent = true, onClick = onStartVoiceMic)
+                    if (!track.isLiveRadio) {
+                        TvFocusableButton(icon = Icons.Filled.PlayCircle, label = "Completa en YouTube", accent = true) {
+                            onOpenYouTube(track)
+                        }
+                    }
+                    TvFocusableButton(icon = Icons.Filled.Mic, label = "Voz", onClick = onStartVoiceMic)
                     TvFocusableButton(icon = Icons.Filled.GraphicEq, label = vm.selectedEqPreset) { vm.cycleEqPreset() }
                     TvFocusableButton(icon = Icons.Filled.Lyrics, label = "Letra", accent = vm.showLyrics) { vm.toggleLyrics() }
                 }

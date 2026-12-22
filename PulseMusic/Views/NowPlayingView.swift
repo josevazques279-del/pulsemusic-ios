@@ -10,6 +10,7 @@ struct NowPlayingView: View {
     @State private var dragTime: TimeInterval = 0
     @State private var showQueue = false
     @State private var showLyrics = false
+    @State private var showYouTubeSheet = false
     @State private var lyricsText: String = ""
     @State private var isLoadingLyrics = false
 
@@ -125,18 +126,38 @@ struct NowPlayingView: View {
                         .padding(.horizontal, 28)
                     }
 
-                    // Lossless / Audio badge
-                    HStack(spacing: 6) {
-                        Image(systemName: "waveform.badge.mic")
-                            .font(.caption2)
-                        Text(track.isStream ? "RADIO HD EN VIVO" : "AUDIO DIGITAL • \(player.selectedEQPreset.uppercased())")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.8)
+                    // Lossless / Audio badge + Full Song on YouTube button
+                    HStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "waveform.badge.mic")
+                                .font(.caption2)
+                            Text(track.isStream ? "RADIO HD EN VIVO" : player.selectedEQPreset.uppercased())
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(0.8)
+                        }
+                        .foregroundStyle(.white.opacity(0.65))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.1), in: Capsule())
+
+                        if !track.isStream && track.fileName == nil {
+                            Button {
+                                player.pause()
+                                showYouTubeSheet = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "play.rectangle.fill")
+                                        .font(.caption)
+                                    Text("Completa en YouTube")
+                                        .font(.system(size: 11, weight: .bold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(Color.appleMusicRed, in: Capsule())
+                            }
+                        }
                     }
-                    .foregroundStyle(.white.opacity(0.65))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.1), in: Capsule())
 
                     // Scrubber
                     if !track.isStream {
@@ -304,6 +325,11 @@ struct NowPlayingView: View {
                         Button("Listo") { showQueue = false }
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showYouTubeSheet) {
+            if let track = player.currentTrack {
+                YouTubeFullPlayerSheet(track: track)
             }
         }
     }
