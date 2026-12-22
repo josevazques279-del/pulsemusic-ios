@@ -1,0 +1,69 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release app for iOS (arm64)
+        run: |
+          xcodebuild \
+            -project PulseMusic.xcodeproj \
+            -scheme PulseMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PulseMusic.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: PulseMusic.app not found at $APP_PATH"
+            find build -maxdepth 4
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r -y PulseMusic.ipa Payload
+          ls -lh PulseMusic.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseMusic-unsigned-ipa
+          path: PulseMusic.ipa
+
+      - name: Publish GitHub Release with IPA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PulseMusic.ipa --clobber
+          else
+            gh release create "$TAG" PulseMusic.ipa \
+              --title "PulseMusic v1.0.0 (Unsigned IPA)" \
+              --notes "Aplicación nativa de música para iOS (SwiftUI, iOS 16+) compilada sin firmar, lista para firmar con ESign, Feather, Scarlet, AltStore, SideStore o Sideloadly."
+          fi
